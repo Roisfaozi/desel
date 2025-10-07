@@ -14,16 +14,16 @@ func main() {
 
 	db, err := cfg.NewDB()
 	if err != nil {
-		log.Fatalf("Gagal konek ke DB: %v", err)
+		log.Fatalf("Failed connect to DB: %v", err)
 	}
 	defer db.Close()
 
 	if err := db.Ping(); err != nil {
-		log.Fatalf("Gagal ping DB: %v", err)
+		log.Fatalf("Failed ping DB: %v", err)
 	}
 
 	if err := desel.ImportFromExcel(db, "export_all.xlsx"); err != nil {
-		log.Fatalf("Gagal import Excel: %v", err)
+		log.Fatalf("Failed import from excel: %v", err)
 	}
 
 }

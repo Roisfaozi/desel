@@ -8,7 +8,7 @@ import (
 
 type Config struct {
 	Driver string // "mysql", "postgres", dll
-	DSN    string // contoh: user:pass@tcp(localhost:3306)/dbname
+	DSN    string // example: user:pass@tcp(localhost:3306)/dbname
 }
 
 // NewDB creates a generic database connection based on the configuration.
@@ -50,5 +50,5 @@ func DetectDriver(dsn string) string {
 	} else if strings.HasPrefix(dsn, "sqlserver://") {
 		return "sqlserver"
 	}
-	return "mysql" // default fallback
+	return "mysql"
 }

@@ -2,8 +2,12 @@ package desel
 
 import (
 	"database/sql"
+	"encoding/csv"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/xuri/excelize/v2"
@@ -15,11 +19,11 @@ import (
 // The function will return an error if the Excel file cannot be opened or if there is any error during the import process.
 func ImportFromExcel(db *sql.DB, excelPath string) error {
 	start := time.Now()
-	log.Printf("🔹 Import dimulai pada %s", start.Format(time.RFC3339))
+	log.Printf("🔹 Start import at %s", start.Format(time.RFC3339))
 
 	f, err := excelize.OpenFile(excelPath)
 	if err != nil {
-		return fmt.Errorf("gagal membuka file Excel: %w", err)
+		return fmt.Errorf("Failed to open excel file: %w", err)
 	}
 	defer f.Close()
 
@@ -46,13 +50,116 @@ func ImportFromExcel(db *sql.DB, excelPath string) error {
 				}
 			}
 			if _, err := tx.Exec(stmt, values...); err != nil {
-				log.Printf("⚠️ Gagal insert baris di %s: %v", sheet, err)
+				log.Printf("⚠️ Failed insert at line %s: %v", sheet, err)
 			}
 		}
 		tx.Commit()
-		log.Printf("✅ Tabel %s diimpor (%d baris)", sheet, len(rows)-1)
+		log.Printf("✅ Tabel %s imported (%d line)", sheet, len(rows)-1)
 	}
 
-	log.Printf("🏁 Import selesai dalam %v", time.Since(start))
+	log.Printf("🏁 Finish import at %v", time.Since(start))
+	return nil
+}
+
+// ImportFromCSV imports data from a CSV file into a database.
+//
+// Parameters:
+//   - db (*sql.DB): The database connection.
+//   - inputDir (string): The directory containing the CSV files.
+//
+// Returns:
+//   - error: An error if the import process fails.
+
+func ImportFromCSV(db *sql.DB, inputDir string) error {
+	start := time.Now()
+	log.Printf("🔹 Start import CSV at %s", start.Format(time.RFC3339))
+
+	files, err := os.ReadDir(inputDir)
+	if err != nil {
+		return fmt.Errorf("Failed open CSV file foleder: %v", err)
+	}
+
+	for _, file := range files {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), ".csv") {
+			continue
+		}
+
+		tableName := strings.TrimSuffix(file.Name(), ".csv")
+		filePath := filepath.Join(inputDir, file.Name())
+
+		if err := importCSVToTable(db, tableName, filePath); err != nil {
+			log.Printf("❌ Failed Import tabel %s: %v", tableName, err)
+			continue
+		}
+		log.Printf("✅ Tabel %s imported success", tableName)
+	}
+
+	log.Printf("🏁 Finish import CSV in %v\n", time.Since(start))
+	return nil
+}
+
+
+// importCSVToTable imports data from a CSV file into a table in a database.
+//
+// Parameters:
+//   - db (*sql.DB): The database connection.
+//   - tableName (string): The name of the table.
+//   - filePath (string): The path to the CSV file.
+//
+// Returns:
+//   - error: An error if the import process fails.
+func importCSVToTable(db *sql.DB, tableName, filePath string) error {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("Failed to open file: %v", err)
+	}
+	defer f.Close()
+
+	reader := csv.NewReader(f)
+	records, err := reader.ReadAll()
+	if err != nil {
+		return fmt.Errorf("Failed to open CSV: %v", err)
+	}
+
+	if len(records) < 2 {
+		return fmt.Errorf("Invalid VSC file or empty: %s", filePath)
+	}
+
+	columns := records[0]
+	placeholders := make([]string, len(columns))
+	for i := range placeholders {
+		placeholders[i] = "?"
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("Failed start transaction: %v", err)
+	}
+
+	stmt, err := tx.Prepare(fmt.Sprintf("INSERT INTO `%s` (%s) VALUES (%s)",
+		tableName,
+		strings.Join(columns, ", "),
+		strings.Join(placeholders, ", "),
+	))
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("Failed prepare statement: %v", err)
+	}
+	defer stmt.Close()
+
+	for _, row := range records[1:] {
+		values := make([]interface{}, len(row))
+		for i := range row {
+			values[i] = row[i]
+		}
+		if _, err := stmt.Exec(values...); err != nil {
+			log.Printf("⚠️  Failed insert at line %s: %v", tableName, err)
+			continue
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("Failed commit transaction: %v", err)
+	}
 	return nil
 }
