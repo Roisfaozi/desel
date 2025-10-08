@@ -125,6 +125,10 @@ func exportTableToCSV(db *sql.DB, tableName, outputPath string) error {
 		return fmt.Errorf("Failed to get column names: %v", err)
 	}
 
+		if err := os.MkdirAll(filepath.Dir(outputPath), os.ModePerm); err != nil {
+		return fmt.Errorf("Failed to create output directory: %v", err)
+	}
+
 	file, err := os.Create(outputPath)
 	if err != nil {
 		return fmt.Errorf("Failed to create output file: %v", err)
@@ -144,6 +148,7 @@ func exportTableToCSV(db *sql.DB, tableName, outputPath string) error {
 		valuePtrs[i] = &values[i]
 	}
 
+	rowCount := 0
 	for rows.Next() {
 		if err := rows.Scan(valuePtrs...); err != nil {
 			return fmt.Errorf("Failed to scan row: %v", err)
@@ -160,6 +165,8 @@ func exportTableToCSV(db *sql.DB, tableName, outputPath string) error {
 		if err := writer.Write(record); err != nil {
 			return fmt.Errorf("Failed to write record: %v", err)
 		}
+		rowCount++
 	}
+	log.Printf("📄 Tabel %s exported seccessful (%d lines)", tableName, rowCount)
 	return nil
 }

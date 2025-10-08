@@ -9,7 +9,7 @@ import (
 func main() {
 	cfg := desel.Config{
 		Driver:   "mysql",
-		DSN:      "root:password@tcp(127.0.0.1:3306)/testdb?parseTime=true",
+		DSN:      "root:@dmin-var@tcp(167.172.93.203:3307)/qms_bithealth?parseTime=true",
 	}
 
 	db, err := cfg.NewDB()
@@ -19,14 +19,14 @@ func main() {
 	defer db.Close()
 
 	// 📤 EXPORT CSV
-	if err := desel.ExportToCSV(db, "testdb", "./csv_export", nil); err != nil {
+	if err := desel.ExportToCSV(db, "qms_bithealth", "./csv_export", nil); err != nil {
 		log.Fatal("Failed export to CSV:", err)
 	}
 
-	// 📥 IMPORT CSV
-	if err := desel.ImportFromCSV(db, "./csv_export"); err != nil {
-		log.Fatal("Failed import from CSV:", err)
-	}
+	// // 📥 IMPORT CSV
+	// if err := desel.ImportFromCSV(db, "./csv_export"); err != nil {
+	// 	log.Fatal("Failed import from CSV:", err)
+	// }
 
 	log.Println("✅ All done!")
 }

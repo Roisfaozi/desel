@@ -70,7 +70,7 @@ func ImportFromExcel(db *sql.DB, excelPath string) error {
 // Returns:
 //   - error: An error if the import process fails.
 
-func ImportFromCSV(db *sql.DB, inputDir string) error {
+func ImportFromCSV(db *sql.DB, inputDir string,excludedCols []string) error {
 	start := time.Now()
 	log.Printf("🔹 Start import CSV at %s", start.Format(time.RFC3339))
 
@@ -87,7 +87,7 @@ func ImportFromCSV(db *sql.DB, inputDir string) error {
 		tableName := strings.TrimSuffix(file.Name(), ".csv")
 		filePath := filepath.Join(inputDir, file.Name())
 
-		if err := importCSVToTable(db, tableName, filePath); err != nil {
+		if err := importCSVToTable(db, tableName, filePath, excludedCols); err != nil {
 			log.Printf("❌ Failed Import tabel %s: %v", tableName, err)
 			continue
 		}
@@ -108,7 +108,7 @@ func ImportFromCSV(db *sql.DB, inputDir string) error {
 //
 // Returns:
 //   - error: An error if the import process fails.
-func importCSVToTable(db *sql.DB, tableName, filePath string) error {
+func importCSVToTable(db *sql.DB, tableName, filePath string,excludedCols []string) error {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return fmt.Errorf("Failed to open file: %v", err)
@@ -125,8 +125,27 @@ func importCSVToTable(db *sql.DB, tableName, filePath string) error {
 		return fmt.Errorf("Invalid VSC file or empty: %s", filePath)
 	}
 
-	columns := records[0]
-	placeholders := make([]string, len(columns))
+	allColumns := records[0]
+	includedIdx := make([]int, 0)
+	includedCols := make([]string, 0)
+
+	excluded := make(map[string]bool)
+	for _, c := range excludedCols {
+		excluded[strings.ToLower(c)] = true
+	}
+
+	for i, col := range allColumns {
+		if !excluded[strings.ToLower(col)] {
+			includedIdx = append(includedIdx, i)
+			includedCols = append(includedCols, col)
+		}
+	}
+
+	if len(includedCols) == 0 {
+		return fmt.Errorf("No valid columns to import for table %s", tableName)
+	}
+
+	placeholders := make([]string, len(includedCols))
 	for i := range placeholders {
 		placeholders[i] = "?"
 	}
@@ -138,7 +157,7 @@ func importCSVToTable(db *sql.DB, tableName, filePath string) error {
 
 	stmt, err := tx.Prepare(fmt.Sprintf("INSERT INTO `%s` (%s) VALUES (%s)",
 		tableName,
-		strings.Join(columns, ", "),
+		strings.Join(includedCols, ", "),
 		strings.Join(placeholders, ", "),
 	))
 	if err != nil {
@@ -148,12 +167,13 @@ func importCSVToTable(db *sql.DB, tableName, filePath string) error {
 	defer stmt.Close()
 
 	for _, row := range records[1:] {
-		values := make([]interface{}, len(row))
-		for i := range row {
-			values[i] = row[i]
+		values := make([]interface{}, len(includedIdx))
+		for i, idx := range includedIdx {
+			values[i] = row[idx]
 		}
+
 		if _, err := stmt.Exec(values...); err != nil {
-			log.Printf("⚠️  Failed insert at line %s: %v", tableName, err)
+			log.Printf("⚠️  Failed insert in table %s: %v", tableName, err)
 			continue
 		}
 	}
